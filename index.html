@@ -479,7 +479,6 @@ function generateLoadouts() {
   document.getElementById("emptyState").style.display = "none"; const groupsResults = document.getElementById("groupsResults"); groupsResults.style.display = "grid"; groupsResults.innerHTML = "";
   const groupLabels = ["А", "Б", "В", "Г"]; let fullCopyText = "";
   
-  // ДОБАВЛЕНО: Информация о модификаторе в начало копируемого текста
   if (currentModifier) {
     fullCopyText += `=== МОДИФИКАТОР: ${currentModifier.name} ===\n`;
     fullCopyText += `${currentModifier.description || ""}\n\n`;
@@ -532,7 +531,12 @@ function setupSlotMachine() {
       document.getElementById("slotMachine").style.display = "none"; spinBtnSlot.style.display = "none"; document.getElementById("slotTitle").textContent = "ЭТО МЕТА?";
       const resultText = `${targetLoadout.className} | ${targetLoadout.ability} | ${targetLoadout.weapon} | ${targetLoadout.gadgets.join(", ")}`;
       document.getElementById("metaResultText").textContent = resultText; document.getElementById("slotResult").classList.add("show");
-      document.getElementById("copyMetaBtn").onclick = () => { navigator.clipboard.writeText(`ОБЩИЙ ЛОДАУТ:\n${resultText}`).then(() => { document.getElementById("copyMetaBtn").textContent = "✓ Скопировано"; setTimeout(() => { document.getElementById("copyMetaBtn").textContent = "Копировать"; }, 1500); }); };
+      
+      // ИСПРАВЛЕНО: Добавлена информация о модификаторе в кнопку копирования слот-машины
+      document.getElementById("copyMetaBtn").onclick = () => { 
+        const metaCopyText = `=== МОДИФИКАТОР: ${currentModifier ? currentModifier.name : "Мета Билд"} ===\n${currentModifier ? currentModifier.description || "" : ""}\n\nпрошу перечитать правила модификаторов. ВАЖНО: каждый игрок подписан как его ник в THE FINALS без цифр\n\nОБЩИЙ ЛОДАУТ:\n${resultText}`;
+        navigator.clipboard.writeText(metaCopyText).then(() => { document.getElementById("copyMetaBtn").textContent = "✓ Скопировано"; setTimeout(() => { document.getElementById("copyMetaBtn").textContent = "Копировать"; }, 1500); }); 
+      };
     }, 4500);
   };
 }
@@ -544,8 +548,13 @@ document.getElementById("closeSlotBtn").addEventListener("click", () => {
     const formatted = formatLoadout(lastMetaLoadout), card = document.createElement("div"); card.className = "group-result-card";
     card.innerHTML = `<h3>⭐ ОБЩИЙ ЛОДАУТ ДЛЯ ВСЕХ ⭐</h3><div class="player-row" style="font-size: 16px; font-weight: bold; color: var(--jackpot); margin-bottom: 15px;">${formatted}</div>`;
     groupsResults.appendChild(card);
+    
+    // ИСПРАВЛЕНО: Добавлена информация о модификаторе в кнопку копирования после закрытия слот-машины
     const copyAllBtn = document.createElement("button"); copyAllBtn.className = "copy-all-btn"; copyAllBtn.textContent = "📋 Скопировать общий лодаут";
-    copyAllBtn.onclick = () => { navigator.clipboard.writeText(`Общий лодаут для всех:\n${formatted}`).then(() => { copyAllBtn.textContent = "✓ Скопировано!"; setTimeout(() => { copyAllBtn.textContent = "📋 Скопировать общий лодаут"; }, 1500); }); };
+    copyAllBtn.onclick = () => { 
+      const metaCopyText = `=== МОДИФИКАТОР: ${currentModifier ? currentModifier.name : "Мета Билд"} ===\n${currentModifier ? currentModifier.description || "" : ""}\n\nпрошу перечитать правила модификаторов. ВАЖНО: каждый игрок подписан как его ник в THE FINALS без цифр\n\nОбщий лодаут для всех:\n${formatted}`;
+      navigator.clipboard.writeText(metaCopyText).then(() => { copyAllBtn.textContent = "✓ Скопировано!"; setTimeout(() => { copyAllBtn.textContent = "📋 Скопировать общий лодаут"; }, 1500); }); 
+    };
     groupsResults.appendChild(copyAllBtn);
   }
 });
