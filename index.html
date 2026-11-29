@@ -156,7 +156,6 @@
 <div class="modal" id="rosterModal">
   <div class="modal-content">
     <h3>Состав: <span id="modalTeamName"></span></h3>
-    <!-- УБРАНЫ ГАЛОЧКИ ДЛЯ РАЗВЕДЧИКА -->
     <div style="margin-bottom: 15px;"><input type="text" id="p1" placeholder="Никнейм игрока 1"></div>
     <div style="margin-bottom: 15px;"><input type="text" id="p2" placeholder="Никнейм игрока 2"></div>
     <div style="margin-bottom: 15px;"><input type="text" id="p3" placeholder="Никнейм игрока 3"></div>
@@ -207,7 +206,6 @@ const resultRef = db.ref('wheel/result');
 const isStreamer = window.location.search.includes('streamer=1');
 if (isStreamer) document.body.classList.add('streamer-mode');
 
-// === ЛОГИКА ДЛЯ СТРИМЕРОВ ===
 if (isStreamer) {
   document.getElementById('resultName').textContent = '';
   document.getElementById('resultDesc').textContent = '';
@@ -218,30 +216,19 @@ if (isStreamer) {
   resultRef.on('value', (snapshot) => {
     const data = snapshot.val();
     if (!data) return;
-
-    // Игнорируем старые результаты спина, но разрешаем обновления состояния
     if (data.name && Date.now() - data.timestamp > 30000) return;
-
     const wheel = document.getElementById('wheel');
-
-    // ВСЕГДА синхронизируем состояние (режим и удаленные модификаторы)
     if (data.mode) currentMode = data.mode;
     if (data.removed) {
       removedModifiers.main = new Set(data.removed.main || []);
       removedModifiers.semifinal = new Set(data.removed.semifinal || []);
     }
-
     if (data.isSpinning === true) {
       renderWheel();
       document.getElementById('result').style.display = 'none';
       document.getElementById('result').classList.remove('show');
-      
       const labels = document.querySelectorAll('.wheel-sector-label');
-      for(let lbl of labels) {
-        lbl.style.color = "var(--text)";
-        lbl.style.textShadow = "none";
-      }
-      
+      for(let lbl of labels) { lbl.style.color = "var(--text)"; lbl.style.textShadow = "none"; }
       wheel.classList.remove('spinning');
       void wheel.offsetWidth; 
       wheel.classList.add('spinning');
@@ -249,25 +236,16 @@ if (isStreamer) {
     } 
     else if (data.isSpinning === false) {
       if (data.name) {
-        // Показываем результат спина
         document.getElementById('resultName').textContent = data.name;
         document.getElementById('resultDesc').textContent = data.description || '';
         document.getElementById('result').style.display = 'block';
         setTimeout(() => document.getElementById('result').classList.add('show'), 10);
-        
         const labels = document.querySelectorAll('.wheel-sector-label');
         for(let lbl of labels) {
-          if(lbl.textContent === data.name) {
-            lbl.style.color = "var(--accent)";
-            lbl.style.textShadow = "0 0 12px var(--accent)";
-          } else {
-            lbl.style.color = "var(--text)";
-            lbl.style.textShadow = "none";
-          }
+          if(lbl.textContent === data.name) { lbl.style.color = "var(--accent)"; lbl.style.textShadow = "0 0 12px var(--accent)"; }
+          else { lbl.style.color = "var(--text)"; lbl.style.textShadow = "none"; }
         }
       } else {
-        // ЭТО ИСПРАВЛЕНИЕ: Если имени нет, но isSpinning === false, значит это обновление состояния (например, галочка 8 команд)
-        // Просто перерисовываем колесо с новыми правилами
         renderWheel();
         document.getElementById('result').style.display = 'none';
         document.getElementById('result').classList.remove('show');
@@ -278,24 +256,13 @@ if (isStreamer) {
 
 function sendResultToFirebase(name, description, isSpinning, rotation, removedObj, mode) {
   if (!isStreamer) {
-    resultRef.set({ 
-      name: name, 
-      description: description, 
-      isSpinning: isSpinning,
-      rotation: rotation,
-      removed: removedObj,
-      mode: mode,
-      timestamp: Date.now() 
-    });
+    resultRef.set({ name: name, description: description, isSpinning: isSpinning, rotation: rotation, removed: removedObj, mode: mode, timestamp: Date.now() });
   }
 }
 
 const MAIN_SEQUENCE = ["Мета Билд", "Разведчик", "Перемешка", "Рукопашка", "ТДМ"];
 const SEMI_SEQUENCE = ["Стенка на стенку", "Модный приговор", "Cursed dailies", "Битва умов"];
 
-// ВНИМАНИЕ: В JavaScript нельзя иметь два одинаковых ключа в объекте. 
-// Я добавил "(Новые)" к дубликатам, чтобы они не стирали старые команды. 
-// Ты можешь переименовать их на актуальные названия прямо здесь.
 const teamPlayers = {
   "Жабки": ["ChitSit", "Molodoi", "Tv.He_TaLenT"],
   "Жертвы меты": ["dedmaks", "FROST_MAN", "Hyperspace"],
@@ -355,32 +322,12 @@ document.querySelectorAll(".mode-btn").forEach(btn => {
 mode8TeamsCheckbox.addEventListener("change", () => {
   if (currentMode === "main") { 
     removedModifiers.main.clear(); 
-    if (mode8TeamsCheckbox.checked) {
-      removedModifiers.main.add("ТДМ");
-      removedModifiers.main.add("Рукопашка");
-    }
-    currentModifier = null; 
-    renderWheel(); 
-    spinBtn.textContent = "Крутить"; 
-    spinBtn.disabled = false; 
-    resultEl.classList.remove("show"); 
-    resultEl.style.display = "none";
-    
-    // Синхронизация состояния колеса со стримерами
+    if (mode8TeamsCheckbox.checked) { removedModifiers.main.add("ТДМ"); removedModifiers.main.add("Рукопашка"); }
+    currentModifier = null; renderWheel(); spinBtn.textContent = "Крутить"; spinBtn.disabled = false; 
+    resultEl.classList.remove("show"); resultEl.style.display = "none";
     if (!isStreamer) {
-      const removedObj = {
-        main: Array.from(removedModifiers.main),
-        semifinal: Array.from(removedModifiers.semifinal)
-      };
-      resultRef.set({
-        name: "",
-        description: "",
-        isSpinning: false,
-        rotation: 0,
-        removed: removedObj,
-        mode: currentMode,
-        timestamp: Date.now()
-      });
+      const removedObj = { main: Array.from(removedModifiers.main), semifinal: Array.from(removedModifiers.semifinal) };
+      resultRef.set({ name: "", description: "", isSpinning: false, rotation: 0, removed: removedObj, mode: currentMode, timestamp: Date.now() });
     }
   }
 });
@@ -391,9 +338,7 @@ function getAvailableModifiers() {
   let mods = [];
   for (let modName of sequence) {
     let mod = allMods.find(m => m.name === modName);
-    if (mod && !removedModifiers[currentMode].has(mod.name)) {
-      mods.push(mod);
-    }
+    if (mod && !removedModifiers[currentMode].has(mod.name)) mods.push(mod);
   }
   return mods;
 }
@@ -417,51 +362,33 @@ function renderWheel() {
     label.textContent = m.name; label.style.color = "var(--text)"; label.style.fontSize = currentMode === "semifinal" ? "11px" : "13px";
     wheelEl.appendChild(label);
   });
-  wheelEl.classList.remove("spinning"); 
-  wheelEl.style.transform = `rotate(0deg)`; 
-  void wheelEl.offsetWidth; 
-  wheelRotation = 0;
+  wheelEl.classList.remove("spinning"); wheelEl.style.transform = `rotate(0deg)`; void wheelEl.offsetWidth; wheelRotation = 0;
 }
 
 spinBtn.addEventListener("click", () => {
   if (isSpinning) return;
   const mods = getAvailableModifiers(); if (mods.length === 0) return;
-  
   if (currentModifier) removedModifiers[currentMode].add(currentModifier.name);
   renderWheel(); 
-  
   const availableMods = getAvailableModifiers();
   if (availableMods.length === 0) { spinBtn.disabled = true; spinBtn.textContent = "Все использованы"; return; }
-  
   const nextMod = availableMods[0]; 
-  isSpinning = true; 
-  spinBtn.disabled = true;
-  resultEl.classList.remove("show"); 
-  resultEl.style.display = "none";
-  
+  isSpinning = true; spinBtn.disabled = true;
+  resultEl.classList.remove("show"); resultEl.style.display = "none";
   const n = availableMods.length, angleStep = 360 / n;
   const winIndex = availableMods.findIndex(m => m.name === nextMod.name);
   const targetAngle = winIndex * angleStep + angleStep / 2;
-  
   const targetPos = (360 - targetAngle) % 360;
   const currentPos = wheelRotation % 360;
   let distanceToTarget = targetPos - currentPos;
   if (distanceToTarget < 0) distanceToTarget += 360;
-  
   const extraSpins = 12 + Math.floor(Math.random() * 7);
   const offset = (Math.random() - 0.5) * angleStep * 0.3;
   const finalRotation = wheelRotation + (extraSpins * 360) + distanceToTarget + offset;
   wheelRotation = finalRotation;
-  
-  const removedObj = {
-    main: Array.from(removedModifiers.main),
-    semifinal: Array.from(removedModifiers.semifinal)
-  };
+  const removedObj = { main: Array.from(removedModifiers.main), semifinal: Array.from(removedModifiers.semifinal) };
   sendResultToFirebase('', '', true, finalRotation, removedObj, currentMode);
-  
-  wheelEl.classList.add("spinning"); 
-  wheelEl.style.transform = `rotate(${finalRotation}deg)`; 
-  
+  wheelEl.classList.add("spinning"); wheelEl.style.transform = `rotate(${finalRotation}deg)`; 
   setTimeout(() => {
     currentModifier = nextMod;
     resultName.textContent = currentModifier.name;
@@ -469,15 +396,10 @@ spinBtn.addEventListener("click", () => {
     resultDesc.style.display = currentModifier.description ? "block" : "none";
     resultEl.style.display = "block";
     setTimeout(() => resultEl.classList.add("show"), 10);
-    
     sendResultToFirebase(currentModifier.name, currentModifier.description, false, finalRotation, removedObj, currentMode);
-    
     const labels = wheelEl.querySelectorAll('.wheel-sector-label');
     for(let lbl of labels) { if(lbl.textContent === currentModifier.name) { lbl.style.color = "var(--accent)"; lbl.style.textShadow = "0 0 12px var(--accent)"; } }
-    
-    isSpinning = false; 
-    spinBtn.disabled = false; 
-    spinBtn.textContent = "Крутить";
+    isSpinning = false; spinBtn.disabled = false; spinBtn.textContent = "Крутить";
   }, 6100);
 });
 
@@ -506,13 +428,8 @@ function openRosterModal(teamName) {
 
 document.getElementById("saveRoster").addEventListener("click", () => {
   if (currentEditingTeam) {
-    teamRosters[currentEditingTeam] = [
-      document.getElementById("p1").value || "Игрок 1", 
-      document.getElementById("p2").value || "Игрок 2", 
-      document.getElementById("p3").value || "Игрок 3"
-    ];
-    document.getElementById("rosterModal").classList.remove("active"); 
-    renderTeamManagement();
+    teamRosters[currentEditingTeam] = [document.getElementById("p1").value || "Игрок 1", document.getElementById("p2").value || "Игрок 2", document.getElementById("p3").value || "Игрок 3"];
+    document.getElementById("rosterModal").classList.remove("active"); renderTeamManagement();
   }
 });
 document.getElementById("closeRoster").addEventListener("click", () => { document.getElementById("rosterModal").classList.remove("active"); });
@@ -561,14 +478,20 @@ function generateLoadouts() {
   if (isMeta) { setupSlotMachine(); document.getElementById("metaSlotScreen").classList.add("active"); return; }
   document.getElementById("emptyState").style.display = "none"; const groupsResults = document.getElementById("groupsResults"); groupsResults.style.display = "grid"; groupsResults.innerHTML = "";
   const groupLabels = ["А", "Б", "В", "Г"]; let fullCopyText = "";
+  
+  // ДОБАВЛЕНО: Информация о модификаторе в начало копируемого текста
+  if (currentModifier) {
+    fullCopyText += `=== МОДИФИКАТОР: ${currentModifier.name} ===\n`;
+    fullCopyText += `${currentModifier.description || ""}\n\n`;
+    fullCopyText += `прошу перечитать правила модификаторов. ВАЖНО: каждый игрок подписан как его ник в THE FINALS без цифр\n\n`;
+  }
+  
   groupLabels.forEach(groupLabel => {
     const teamsInGroup = teamGroups[groupLabel] || []; if (teamsInGroup.length === 0) return;
     fullCopyText += `=== ГРУППА ${groupLabel} ===\n`; const card = document.createElement("div"); card.className = "group-result-card"; let html = `<h3>Группа ${groupLabel}</h3>`;
     teamsInGroup.forEach(teamName => {
       html += `<div class="team-in-group"><div class="team-in-group-name">${teamName}</div>`; fullCopyText += `\n[ ${teamName} ]\n`;
       const players = teamRosters[teamName] || ["Игрок 1", "Игрок 2", "Игрок 3"];
-      
-      // УБРАНА ЛОГИКА РАЗВЕДЧИКА. ВСЕГДА ГЕНЕРИРУЕМ 3 ЛОДАУТА.
       for (let p = 0; p < 3; p++) { 
         const pName = players[p] || `Игрок ${p+1}`;
         const l = generateOneLoadout(isMelee); 
