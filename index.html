@@ -62,6 +62,10 @@
   @keyframes flyIn { 0% { opacity: 0; transform: scale(0.3) translateY(-100px); } 100% { opacity: 1; transform: scale(1) translateY(0); } }
   .result h2 { font-size: 36px; letter-spacing: 6px; text-transform: uppercase; color: var(--accent); margin-bottom: 20px; position: relative; z-index: 1; text-shadow: 0 0 20px var(--accent); }
   .result p { color: var(--muted); font-size: 16px; line-height: 1.6; position: relative; z-index: 1; }
+  .map-display { max-width: 700px; margin: 20px auto; padding: 20px; border: 2px solid var(--border); background: var(--panel); text-align: center; display: none; border-radius: 8px; }
+  .map-display.show { display: block; animation: flyIn 0.6s cubic-bezier(0.34, 1.56, 0.64, 1); }
+  .map-display h3 { font-size: 24px; letter-spacing: 4px; text-transform: uppercase; color: var(--text); margin-bottom: 10px; }
+  .map-display .map-name { font-size: 28px; color: var(--accent); font-weight: 700; text-shadow: 0 0 15px var(--accent); }
   .loadouts-header { display: flex; justify-content: center; align-items: center; margin-bottom: 30px; flex-wrap: wrap; gap: 15px; }
   .empty-state { text-align: center; padding: 60px 20px; border: 2px dashed var(--border); color: var(--muted); margin-top: 30px; }
   .empty-state p { margin-bottom: 20px; font-size: 16px; }
@@ -123,6 +127,10 @@
     <div class="result" id="result">
       <h2 id="resultName">Ожидание...</h2>
       <p id="resultDesc"></p>
+    </div>
+    <div class="map-display" id="mapDisplay">
+      <h3>ВЫПАВШАЯ КАРТА:</h3>
+      <div class="map-name" id="mapName">—</div>
     </div>
     <div class="btn-row"><button class="btn" id="toLoadoutsBtn">К лодаутам →</button></div>
   </div>
@@ -211,6 +219,8 @@ if (isStreamer) {
   document.getElementById('resultDesc').textContent = '';
   document.getElementById('result').style.display = 'none';
   document.getElementById('result').classList.remove('show');
+  document.getElementById('mapDisplay').style.display = 'none';
+  document.getElementById('mapDisplay').classList.remove('show');
   document.getElementById('wheel').classList.remove('spinning');
 
   resultRef.on('value', (snapshot) => {
@@ -222,6 +232,11 @@ if (isStreamer) {
     if (data.removed) {
       removedModifiers.main = new Set(data.removed.main || []);
       removedModifiers.semifinal = new Set(data.removed.semifinal || []);
+    }
+    if (data.map) {
+      document.getElementById('mapName').textContent = data.map;
+      document.getElementById('mapDisplay').style.display = 'block';
+      setTimeout(() => document.getElementById('mapDisplay').classList.add('show'), 10);
     }
     if (data.isSpinning === true) {
       renderWheel();
@@ -254,14 +269,20 @@ if (isStreamer) {
   });
 }
 
-function sendResultToFirebase(name, description, isSpinning, rotation, removedObj, mode) {
+function sendResultToFirebase(name, description, isSpinning, rotation, removedObj, mode, mapName) {
   if (!isStreamer) {
-    resultRef.set({ name: name, description: description, isSpinning: isSpinning, rotation: rotation, removed: removedObj, mode: mode, timestamp: Date.now() });
+    resultRef.set({ name: name, description: description, isSpinning: isSpinning, rotation: rotation, removed: removedObj, mode: mode, map: mapName, timestamp: Date.now() });
   }
 }
 
 const MAIN_SEQUENCE = ["Мета Билд", "Разведчик", "Перемешка", "Рукопашка", "ТДМ"];
 const SEMI_SEQUENCE = ["Стенка на стенку", "Модный приговор", "Cursed dailies", "Битва умов"];
+
+// ПОСЛЕДОВАТЕЛЬНОСТЬ КАРТ ДЛЯ ОСНОВНОЙ СЕТКИ
+const MAIN_MAPS_SEQUENCE = ["Bank", "Lighthouse", "Bloom", "Ruins", "Skyline", "Underground", "District", "Arena"];
+
+// ПОСЛЕДОВАТЕЛЬНОСТЬ КАРТ ДЛЯ ПОЛУФИНАЛА
+const SEMI_MAPS_SEQUENCE = ["Bank", "Lighthouse", "Bloom", "Ruins"];
 
 const teamPlayers = {
   "Жабки": ["ChitSit", "Molodoi", "Tv.He_TaLenT"],
@@ -300,13 +321,16 @@ let teamGroups = { "А": DATA.teamNames.slice(0, 4), "Б": DATA.teamNames.slice(
 let teamRosters = {}, teamMarks = {};
 DATA.teamNames.forEach(name => { teamRosters[name] = teamPlayers[name] || ["Никнейм 1", "Никнейм 2", "Никнейм 3"]; });
 
-let currentMode = "main", currentModifier = null, isSpinning = false, wheelRotation = 0;
-let removedModifiers = { main: new Set(), semifinal: new Set() }, lastMetaLoadout = null, currentEditingTeam = null;
+let currentMode = "main", currentModifier = null, currentMap = null, isSpinning = false, wheelRotation = 0;
+let removedModifiers = { main: new Set(), semifinal: new Set() };
+let usedMaps = { main: [], semifinal: [] };
+let lastMetaLoadout = null, currentEditingTeam = null;
 
 const wheelEl = document.getElementById("wheel"), spinBtn = document.getElementById("spinBtn"), resultEl = document.getElementById("result");
 const resultName = document.getElementById("resultName"), resultDesc = document.getElementById("resultDesc");
 const toLoadoutsBtn = document.getElementById("toLoadoutsBtn"), poolTeamsEl = document.getElementById("poolTeams");
 const mode8TeamsCheckbox = document.getElementById("mode8Teams");
+const mapDisplay = document.getElementById("mapDisplay"), mapNameEl = document.getElementById("mapName");
 
 function showScreen(screenId) { document.querySelectorAll(".screen").forEach(s => s.classList.remove("active")); document.getElementById(screenId).classList.add("active"); }
 
@@ -314,7 +338,21 @@ document.querySelectorAll(".mode-btn").forEach(btn => {
   btn.addEventListener("click", () => {
     document.querySelectorAll(".mode-btn").forEach(b => b.classList.remove("active"));
     btn.classList.add("active");
-    if (btn.dataset.mode) { currentMode = btn.dataset.mode; renderWheel(); showScreen("wheelScreen"); spinBtn.textContent = "Крутить"; spinBtn.disabled = false; } 
+    if (btn.dataset.mode) { 
+      currentMode = btn.dataset.mode; 
+      renderWheel(); 
+      showScreen("wheelScreen"); 
+      spinBtn.textContent = "Крутить"; 
+      spinBtn.disabled = false;
+      // ОЧИСТКА РЕЗУЛЬТАТА ПРИ ПЕРЕКЛЮЧЕНИИ РЕЖИМА
+      resultEl.classList.remove("show");
+      resultEl.style.display = "none";
+      resultName.textContent = "Ожидание...";
+      resultDesc.textContent = "";
+      mapDisplay.classList.remove("show");
+      mapDisplay.style.display = "none";
+      mapNameEl.textContent = "—";
+    } 
     else if (btn.dataset.screen) { showScreen(btn.dataset.screen); if (btn.dataset.screen === "teamManagementScreen") renderTeamManagement(); }
   });
 });
@@ -325,9 +363,10 @@ mode8TeamsCheckbox.addEventListener("change", () => {
     if (mode8TeamsCheckbox.checked) { removedModifiers.main.add("ТДМ"); removedModifiers.main.add("Рукопашка"); }
     currentModifier = null; renderWheel(); spinBtn.textContent = "Крутить"; spinBtn.disabled = false; 
     resultEl.classList.remove("show"); resultEl.style.display = "none";
+    mapDisplay.classList.remove("show"); mapDisplay.style.display = "none";
     if (!isStreamer) {
       const removedObj = { main: Array.from(removedModifiers.main), semifinal: Array.from(removedModifiers.semifinal) };
-      resultRef.set({ name: "", description: "", isSpinning: false, rotation: 0, removed: removedObj, mode: currentMode, timestamp: Date.now() });
+      resultRef.set({ name: "", description: "", isSpinning: false, rotation: 0, removed: removedObj, mode: currentMode, map: "", timestamp: Date.now() });
     }
   }
 });
@@ -341,6 +380,17 @@ function getAvailableModifiers() {
     if (mod && !removedModifiers[currentMode].has(mod.name)) mods.push(mod);
   }
   return mods;
+}
+
+function getNextMap() {
+  const sequence = currentMode === "main" ? MAIN_MAPS_SEQUENCE : SEMI_MAPS_SEQUENCE;
+  const used = usedMaps[currentMode];
+  const available = sequence.filter(m => !used.includes(m));
+  if (available.length === 0) {
+    usedMaps[currentMode] = [];
+    return sequence[0];
+  }
+  return available[0];
 }
 
 function renderWheel() {
@@ -373,8 +423,10 @@ spinBtn.addEventListener("click", () => {
   const availableMods = getAvailableModifiers();
   if (availableMods.length === 0) { spinBtn.disabled = true; spinBtn.textContent = "Все использованы"; return; }
   const nextMod = availableMods[0]; 
+  const nextMap = getNextMap();
   isSpinning = true; spinBtn.disabled = true;
   resultEl.classList.remove("show"); resultEl.style.display = "none";
+  mapDisplay.classList.remove("show"); mapDisplay.style.display = "none";
   const n = availableMods.length, angleStep = 360 / n;
   const winIndex = availableMods.findIndex(m => m.name === nextMod.name);
   const targetAngle = winIndex * angleStep + angleStep / 2;
@@ -387,16 +439,21 @@ spinBtn.addEventListener("click", () => {
   const finalRotation = wheelRotation + (extraSpins * 360) + distanceToTarget + offset;
   wheelRotation = finalRotation;
   const removedObj = { main: Array.from(removedModifiers.main), semifinal: Array.from(removedModifiers.semifinal) };
-  sendResultToFirebase('', '', true, finalRotation, removedObj, currentMode);
+  sendResultToFirebase('', '', true, finalRotation, removedObj, currentMode, nextMap);
   wheelEl.classList.add("spinning"); wheelEl.style.transform = `rotate(${finalRotation}deg)`; 
   setTimeout(() => {
     currentModifier = nextMod;
+    currentMap = nextMap;
+    usedMaps[currentMode].push(nextMap);
     resultName.textContent = currentModifier.name;
     resultDesc.textContent = currentModifier.description || "";
     resultDesc.style.display = currentModifier.description ? "block" : "none";
     resultEl.style.display = "block";
     setTimeout(() => resultEl.classList.add("show"), 10);
-    sendResultToFirebase(currentModifier.name, currentModifier.description, false, finalRotation, removedObj, currentMode);
+    mapNameEl.textContent = currentMap;
+    mapDisplay.style.display = "block";
+    setTimeout(() => mapDisplay.classList.add("show"), 10);
+    sendResultToFirebase(currentModifier.name, currentModifier.description, false, finalRotation, removedObj, currentMode, currentMap);
     const labels = wheelEl.querySelectorAll('.wheel-sector-label');
     for(let lbl of labels) { if(lbl.textContent === currentModifier.name) { lbl.style.color = "var(--accent)"; lbl.style.textShadow = "0 0 12px var(--accent)"; } }
     isSpinning = false; spinBtn.disabled = false; spinBtn.textContent = "Крутить";
@@ -484,6 +541,9 @@ function generateLoadouts() {
     fullCopyText += `${currentModifier.description || ""}\n\n`;
     fullCopyText += `прошу перечитать правила модификаторов. ВАЖНО: каждый игрок подписан как его ник в THE FINALS без цифр\n\n`;
   }
+  if (currentMap) {
+    fullCopyText += `=== КАРТА: ${currentMap} ===\n\n`;
+  }
   
   groupLabels.forEach(groupLabel => {
     const teamsInGroup = teamGroups[groupLabel] || []; if (teamsInGroup.length === 0) return;
@@ -531,8 +591,6 @@ function setupSlotMachine() {
       document.getElementById("slotMachine").style.display = "none"; spinBtnSlot.style.display = "none"; document.getElementById("slotTitle").textContent = "ЭТО МЕТА?";
       const resultText = `${targetLoadout.className} | ${targetLoadout.ability} | ${targetLoadout.weapon} | ${targetLoadout.gadgets.join(", ")}`;
       document.getElementById("metaResultText").textContent = resultText; document.getElementById("slotResult").classList.add("show");
-      
-      // ИСПРАВЛЕНО: Добавлена информация о модификаторе в кнопку копирования слот-машины
       document.getElementById("copyMetaBtn").onclick = () => { 
         const metaCopyText = `=== МОДИФИКАТОР: ${currentModifier ? currentModifier.name : "Мета Билд"} ===\n${currentModifier ? currentModifier.description || "" : ""}\n\nпрошу перечитать правила модификаторов. ВАЖНО: каждый игрок подписан как его ник в THE FINALS без цифр\n\nОБЩИЙ ЛОДАУТ:\n${resultText}`;
         navigator.clipboard.writeText(metaCopyText).then(() => { document.getElementById("copyMetaBtn").textContent = "✓ Скопировано"; setTimeout(() => { document.getElementById("copyMetaBtn").textContent = "Копировать"; }, 1500); }); 
@@ -548,8 +606,6 @@ document.getElementById("closeSlotBtn").addEventListener("click", () => {
     const formatted = formatLoadout(lastMetaLoadout), card = document.createElement("div"); card.className = "group-result-card";
     card.innerHTML = `<h3>⭐ ОБЩИЙ ЛОДАУТ ДЛЯ ВСЕХ ⭐</h3><div class="player-row" style="font-size: 16px; font-weight: bold; color: var(--jackpot); margin-bottom: 15px;">${formatted}</div>`;
     groupsResults.appendChild(card);
-    
-    // ИСПРАВЛЕНО: Добавлена информация о модификаторе в кнопку копирования после закрытия слот-машины
     const copyAllBtn = document.createElement("button"); copyAllBtn.className = "copy-all-btn"; copyAllBtn.textContent = "📋 Скопировать общий лодаут";
     copyAllBtn.onclick = () => { 
       const metaCopyText = `=== МОДИФИКАТОР: ${currentModifier ? currentModifier.name : "Мета Билд"} ===\n${currentModifier ? currentModifier.description || "" : ""}\n\nпрошу перечитать правила модификаторов. ВАЖНО: каждый игрок подписан как его ник в THE FINALS без цифр\n\nОбщий лодаут для всех:\n${formatted}`;
