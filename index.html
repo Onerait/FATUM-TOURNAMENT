@@ -17,6 +17,7 @@
   body.streamer-mode .mode-btn[data-screen="teamManagementScreen"],
   body.streamer-mode .mode-btn[data-screen="loadoutsScreen"],
   body.streamer-mode .mode-btn[data-mode="semifinal"],
+  body.streamer-mode .mode-btn[data-mode="final"],
   body.streamer-mode .teams-mode-toggle,
   body.streamer-mode .edit-btn { display: none !important; }
   
@@ -112,6 +113,7 @@
 <header>
   <button class="mode-btn active" data-mode="main">Основная сетка</button>
   <button class="mode-btn" data-mode="semifinal">Полуфинал</button>
+  <button class="mode-btn" data-mode="final">Финал</button>
   <button class="mode-btn" data-screen="teamManagementScreen">Команды</button>
   <button class="mode-btn" data-screen="loadoutsScreen">Лодауты</button>
 </header>
@@ -232,6 +234,7 @@ if (isStreamer) {
     if (data.removed) {
       removedModifiers.main = new Set(data.removed.main || []);
       removedModifiers.semifinal = new Set(data.removed.semifinal || []);
+      removedModifiers.final = new Set(data.removed.final || []);
     }
     if (data.map) {
       document.getElementById('mapName').textContent = data.map;
@@ -277,12 +280,11 @@ function sendResultToFirebase(name, description, isSpinning, rotation, removedOb
 
 const MAIN_SEQUENCE = ["Рукопашка", "Мета Билд", "ТДМ", "Разведчик", "Перемешка"];
 const SEMI_SEQUENCE = ["Стенка на стенку", "Модный приговор", "Cursed dailies", "Битва умов"];
+const FINAL_SEQUENCE = ["Перемешка 2", "Смена режима", "Тайный Санта"];
 
-// ПОСЛЕДОВАТЕЛЬНОСТЬ КАРТ ДЛЯ ОСНОВНОЙ СЕТКИ
-const MAIN_MAPS_SEQUENCE = ["NOZOMI/CITADEL", "Fangwai City", "?", "Skyway Stadium", "Seoul"];
-
-// ПОСЛЕДОВАТЕЛЬНОСТЬ КАРТ ДЛЯ ПОЛУФИНАЛА
-const SEMI_MAPS_SEQUENCE = ["Monaco", "discord xd", "Galaxy Estates", "...discord"];
+const MAIN_MAPS_SEQUENCE = ["Fortune Stadium", "Fangwai City", "Galaxy Estates", "Monaco", "Las Vegas Stadium"];
+const SEMI_MAPS_SEQUENCE = ["NOZOMI/CITADEL", "discord xd", "Bernal", "...discord"];
+const FINAL_MAPS_SEQUENCE = ["Fortune Stadium", "SYS$HORIZON", "Kyoto"];
 
 const teamPlayers = {
   "Жабки": ["ChitSit", "Molodoi", "Tv.He_TaLenT"],
@@ -310,6 +312,11 @@ const DATA = {
     { name: "Разведчик", description: "В этом раунде один случайный игрок каждой команды переносится в наблюдатели. Из войс канала он не выходит, а говорить может все, что видит. Резерв НЕ ЗАМЕНЯЕТ третьего игрока! В каждой команде должно быть 2 участника и один наблюдатель." },
     { name: "Мета Билд", description: "В этом раунде всем игрокам выпадает один случайный лодаут" }
   ]},
+  final: { modifiers: [
+    { name: "Перемешка 2", description: "В этом раунде один игрок из каждой команды попадает в чужую команду. Он остаётся в своем войс канале и остается врагом для команды, к которой он попадет в этом раунде. Этого игрока выбирает владелец лобби по усмотрению. Напоминание - у всех обязательство на возрождение, повторите их еще раз, они были расписаны в правилах модификаторов." },
+    { name: "Смена режима", description: "В этом раунде вы играете 3 на 3 в power shift" },
+    { name: "Тайный Санта", description: "Пусть участники финального раунда зайдут в голосовой канал ФИНАЛ на дискорд сервере турнира" }
+  ]},
   loadouts: {
     light: { className: "Light", abilities: ["True Sight", "Grappling Hook", "Evasive Dash", "Cloaking Device"], weapons: ["93R", "ARN-220", "DAGGER", "LH1", "M11", "M26 MATTER", "RECURVE BOW", "SH1900", "SR-84", "SWORD", "THROWING KNIVES", "V9S", "XP-54"], gadgets: ["Breach Charge", "Gateway", "Glitch Grenade", "Gravity Vortex", "H+ Infuser", "Mimic Device", "Nullifier", "Thermal Bore", "Tracking Dart", "Translocator", "Vanishing Bomb", "Sonar Grenade", "Flashbang", "Frag Grenade", "Gas Grenade", "Goo Grenade", "Pyro Grenade", "Smoke Grenade"] },
     medium: { className: "Medium", abilities: ["Dematerializer", "Guardian Turret", "Healing Beam", "Shockwave"], weapons: ["AKM", "CB-01 REPEATER", "CERBERUS 12GA", "CHIMERA-XB", "CL-40", "DUAL BLADES", "FAMAS", "FCAR", "MODEL 1887", "P90", "PIKE-556", "R-357", "RIOT SHIELD"], gadgets: ["APS Turret", "Breach Drill", "Data Reshaper", "Defibrillator", "Gas Mine", "Glitch Trap", "Hover Pad", "Jump Pad", "Zipline", "Flashbang", "Frag Grenade", "Gas Grenade", "Goo Grenade", "Pyro Grenade", "Smoke Grenade", "Proximity Sensor", "Explosive Mine", "Sonar Grenade"] },
@@ -322,8 +329,8 @@ let teamRosters = {}, teamMarks = {};
 DATA.teamNames.forEach(name => { teamRosters[name] = teamPlayers[name] || ["Никнейм 1", "Никнейм 2", "Никнейм 3"]; });
 
 let currentMode = "main", currentModifier = null, currentMap = null, isSpinning = false, wheelRotation = 0;
-let removedModifiers = { main: new Set(), semifinal: new Set() };
-let usedMaps = { main: [], semifinal: [] };
+let removedModifiers = { main: new Set(), semifinal: new Set(), final: new Set() };
+let usedMaps = { main: [], semifinal: [], final: [] };
 let lastMetaLoadout = null, currentEditingTeam = null;
 
 const wheelEl = document.getElementById("wheel"), spinBtn = document.getElementById("spinBtn"), resultEl = document.getElementById("result");
@@ -333,6 +340,24 @@ const mode8TeamsCheckbox = document.getElementById("mode8Teams");
 const mapDisplay = document.getElementById("mapDisplay"), mapNameEl = document.getElementById("mapName");
 
 function showScreen(screenId) { document.querySelectorAll(".screen").forEach(s => s.classList.remove("active")); document.getElementById(screenId).classList.add("active"); }
+
+function updateLoadoutsButton() {
+  if (currentMode === "main") {
+    toLoadoutsBtn.style.display = "inline-block";
+  } else if (currentMode === "semifinal") {
+    if (currentModifier && currentModifier.name === "Стенка на стенку") {
+      toLoadoutsBtn.style.display = "inline-block";
+    } else {
+      toLoadoutsBtn.style.display = "none";
+    }
+  } else if (currentMode === "final") {
+    if (removedModifiers.final.size < 2) {
+      toLoadoutsBtn.style.display = "inline-block";
+    } else {
+      toLoadoutsBtn.style.display = "none";
+    }
+  }
+}
 
 document.querySelectorAll(".mode-btn").forEach(btn => {
   btn.addEventListener("click", () => {
@@ -344,7 +369,6 @@ document.querySelectorAll(".mode-btn").forEach(btn => {
       showScreen("wheelScreen"); 
       spinBtn.textContent = "Крутить"; 
       spinBtn.disabled = false;
-      // ОЧИСТКА РЕЗУЛЬТАТА ПРИ ПЕРЕКЛЮЧЕНИИ РЕЖИМА
       resultEl.classList.remove("show");
       resultEl.style.display = "none";
       resultName.textContent = "Ожидание...";
@@ -352,6 +376,7 @@ document.querySelectorAll(".mode-btn").forEach(btn => {
       mapDisplay.classList.remove("show");
       mapDisplay.style.display = "none";
       mapNameEl.textContent = "—";
+      updateLoadoutsButton();
     } 
     else if (btn.dataset.screen) { showScreen(btn.dataset.screen); if (btn.dataset.screen === "teamManagementScreen") renderTeamManagement(); }
   });
@@ -364,16 +389,17 @@ mode8TeamsCheckbox.addEventListener("change", () => {
     currentModifier = null; renderWheel(); spinBtn.textContent = "Крутить"; spinBtn.disabled = false; 
     resultEl.classList.remove("show"); resultEl.style.display = "none";
     mapDisplay.classList.remove("show"); mapDisplay.style.display = "none";
+    updateLoadoutsButton();
     if (!isStreamer) {
-      const removedObj = { main: Array.from(removedModifiers.main), semifinal: Array.from(removedModifiers.semifinal) };
+      const removedObj = { main: Array.from(removedModifiers.main), semifinal: Array.from(removedModifiers.semifinal), final: Array.from(removedModifiers.final) };
       resultRef.set({ name: "", description: "", isSpinning: false, rotation: 0, removed: removedObj, mode: currentMode, map: "", timestamp: Date.now() });
     }
   }
 });
 
 function getAvailableModifiers() {
-  let sequence = currentMode === "main" ? MAIN_SEQUENCE : SEMI_SEQUENCE;
-  let allMods = currentMode === "main" ? DATA.main.modifiers : DATA.semifinal.modifiers;
+  let sequence = currentMode === "main" ? MAIN_SEQUENCE : currentMode === "semifinal" ? SEMI_SEQUENCE : FINAL_SEQUENCE;
+  let allMods = currentMode === "main" ? DATA.main.modifiers : currentMode === "semifinal" ? DATA.semifinal.modifiers : DATA.final.modifiers;
   let mods = [];
   for (let modName of sequence) {
     let mod = allMods.find(m => m.name === modName);
@@ -383,7 +409,7 @@ function getAvailableModifiers() {
 }
 
 function getNextMap() {
-  const sequence = currentMode === "main" ? MAIN_MAPS_SEQUENCE : SEMI_MAPS_SEQUENCE;
+  const sequence = currentMode === "main" ? MAIN_MAPS_SEQUENCE : currentMode === "semifinal" ? SEMI_MAPS_SEQUENCE : FINAL_MAPS_SEQUENCE;
   const used = usedMaps[currentMode];
   const available = sequence.filter(m => !used.includes(m));
   if (available.length === 0) {
@@ -397,19 +423,20 @@ function renderWheel() {
   const mods = getAvailableModifiers();
   if (mods.length === 0) {
     wheelEl.innerHTML = '<div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;color:var(--muted);"><p style="margin-bottom:15px;">Все модификаторы использованы</p><button class="btn" id="resetBtn" style="margin-top:10px;">Сбросить порядок</button></div>';
-    document.getElementById("resetBtn").addEventListener("click", () => { removedModifiers[currentMode].clear(); currentModifier = null; renderWheel(); spinBtn.textContent = "Крутить"; spinBtn.disabled = false; });
+    document.getElementById("resetBtn").addEventListener("click", () => { removedModifiers[currentMode].clear(); currentModifier = null; renderWheel(); spinBtn.textContent = "Крутить"; spinBtn.disabled = false; updateLoadoutsButton(); });
     spinBtn.disabled = true; spinBtn.textContent = "Все использованы"; return;
   }
   spinBtn.disabled = false;
   const n = mods.length, angleStep = 360 / n;
   wheelEl.style.background = "#1e1e1e"; wheelEl.innerHTML = "";
   for (let i = 0; i < n; i++) { const divider = document.createElement("div"); divider.className = "wheel-divider"; divider.style.transform = `rotate(${i * angleStep - 90}deg)`; wheelEl.appendChild(divider); }
-  const radius = currentMode === "semifinal" ? 130 : 160;
+  const radius = currentMode === "semifinal" ? 130 : currentMode === "final" ? 140 : 160;
   mods.forEach((m, i) => {
     const label = document.createElement("div"); label.className = "wheel-sector-label";
     const angle = i * angleStep + angleStep / 2 - 90, angleRad = angle * Math.PI / 180;
     label.style.transform = `translate(${Math.cos(angleRad) * radius}px, ${Math.sin(angleRad) * radius}px) rotate(${angle}deg) translateX(-50%)`;
-    label.textContent = m.name; label.style.color = "var(--text)"; label.style.fontSize = currentMode === "semifinal" ? "11px" : "13px";
+    label.textContent = m.name; label.style.color = "var(--text)"; 
+    label.style.fontSize = currentMode === "semifinal" ? "11px" : currentMode === "final" ? "12px" : "13px";
     wheelEl.appendChild(label);
   });
   wheelEl.classList.remove("spinning"); wheelEl.style.transform = `rotate(0deg)`; void wheelEl.offsetWidth; wheelRotation = 0;
@@ -438,7 +465,7 @@ spinBtn.addEventListener("click", () => {
   const offset = (Math.random() - 0.5) * angleStep * 0.3;
   const finalRotation = wheelRotation + (extraSpins * 360) + distanceToTarget + offset;
   wheelRotation = finalRotation;
-  const removedObj = { main: Array.from(removedModifiers.main), semifinal: Array.from(removedModifiers.semifinal) };
+  const removedObj = { main: Array.from(removedModifiers.main), semifinal: Array.from(removedModifiers.semifinal), final: Array.from(removedModifiers.final) };
   sendResultToFirebase('', '', true, finalRotation, removedObj, currentMode, nextMap);
   wheelEl.classList.add("spinning"); wheelEl.style.transform = `rotate(${finalRotation}deg)`; 
   setTimeout(() => {
@@ -457,6 +484,7 @@ spinBtn.addEventListener("click", () => {
     const labels = wheelEl.querySelectorAll('.wheel-sector-label');
     for(let lbl of labels) { if(lbl.textContent === currentModifier.name) { lbl.style.color = "var(--accent)"; lbl.style.textShadow = "0 0 12px var(--accent)"; } }
     isSpinning = false; spinBtn.disabled = false; spinBtn.textContent = "Крутить";
+    updateLoadoutsButton();
   }, 6100);
 });
 
