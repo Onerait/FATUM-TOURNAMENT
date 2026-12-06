@@ -331,6 +331,7 @@ DATA.teamNames.forEach(name => { teamRosters[name] = teamPlayers[name] || ["Ни
 let currentMode = "main", currentModifier = null, currentMap = null, isSpinning = false, wheelRotation = 0;
 let removedModifiers = { main: new Set(), semifinal: new Set(), final: new Set() };
 let usedMaps = { main: [], semifinal: [], final: [] };
+let finalModifierCount = 0;
 let lastMetaLoadout = null, currentEditingTeam = null;
 
 const wheelEl = document.getElementById("wheel"), spinBtn = document.getElementById("spinBtn"), resultEl = document.getElementById("result");
@@ -351,7 +352,7 @@ function updateLoadoutsButton() {
       toLoadoutsBtn.style.display = "none";
     }
   } else if (currentMode === "final") {
-    if (removedModifiers.final.size < 2) {
+    if (finalModifierCount <= 2) {
       toLoadoutsBtn.style.display = "inline-block";
     } else {
       toLoadoutsBtn.style.display = "none";
@@ -365,6 +366,7 @@ document.querySelectorAll(".mode-btn").forEach(btn => {
     btn.classList.add("active");
     if (btn.dataset.mode) { 
       currentMode = btn.dataset.mode; 
+      if (btn.dataset.mode === "final") finalModifierCount = 0;
       renderWheel(); 
       showScreen("wheelScreen"); 
       spinBtn.textContent = "Крутить"; 
@@ -470,6 +472,7 @@ spinBtn.addEventListener("click", () => {
   wheelEl.classList.add("spinning"); wheelEl.style.transform = `rotate(${finalRotation}deg)`; 
   setTimeout(() => {
     currentModifier = nextMod;
+    if (currentMode === "final") finalModifierCount++;
     currentMap = nextMap;
     usedMaps[currentMode].push(nextMap);
     resultName.textContent = currentModifier.name;
