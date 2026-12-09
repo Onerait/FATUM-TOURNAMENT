@@ -344,7 +344,11 @@ function showScreen(screenId) { document.querySelectorAll(".screen").forEach(s =
 
 function updateLoadoutsButton() {
   if (currentMode === "main") {
-    toLoadoutsBtn.style.display = "inline-block";
+    if (currentModifier && currentModifier.name === "Рукопашка") {
+      toLoadoutsBtn.style.display = "none";
+    } else {
+      toLoadoutsBtn.style.display = "inline-block";
+    }
   } else if (currentMode === "semifinal") {
     if (currentModifier && currentModifier.name === "Стенка на стенку") {
       toLoadoutsBtn.style.display = "inline-block";
