@@ -518,7 +518,7 @@ spinBtn.addEventListener("click", () => {
 toLoadoutsBtn.addEventListener("click", () => { showScreen("loadoutsScreen"); document.querySelectorAll(".mode-btn").forEach(b => b.classList.remove("active")); document.querySelector('.mode-btn[data-screen="loadoutsScreen"]').classList.add("active"); });
 
 // КНОПКА КОПИРОВАНИЯ ИНФО О РАУНДЕ (для Рукопашки)
-ccopyRoundInfoBtn.addEventListener("click", () => {
+copyRoundInfoBtn.addEventListener("click", () => {
   if (!lockedModifier) return;
   let copyText = `=== МОДИФИКАТОР: ${lockedModifier.name} ===\n`;
   copyText += `${lockedModifier.description || ""}\n\n`;
