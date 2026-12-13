@@ -241,15 +241,13 @@ if (isStreamer) {
       removedModifiers.semifinal = new Set(data.removed.semifinal || []);
       removedModifiers.final = new Set(data.removed.final || []);
     }
-    if (data.map) {
-      document.getElementById('mapName').textContent = data.map;
-      document.getElementById('mapDisplay').style.display = 'block';
-      setTimeout(() => document.getElementById('mapDisplay').classList.add('show'), 10);
-    }
+    // ИЗМЕНЕНИЕ 3: Убран отдельный блок показа карты — он теперь внутри блока с модификатором
     if (data.isSpinning === true) {
       renderWheel();
       document.getElementById('result').style.display = 'none';
       document.getElementById('result').classList.remove('show');
+      document.getElementById('mapDisplay').style.display = 'none';
+      document.getElementById('mapDisplay').classList.remove('show');
       const labels = document.querySelectorAll('.wheel-sector-label');
       for(let lbl of labels) { lbl.style.color = "var(--text)"; lbl.style.textShadow = "none"; }
       wheel.classList.remove('spinning');
@@ -268,10 +266,18 @@ if (isStreamer) {
           if(lbl.textContent === data.name) { lbl.style.color = "var(--accent)"; lbl.style.textShadow = "0 0 12px var(--accent)"; }
           else { lbl.style.color = "var(--text)"; lbl.style.textShadow = "none"; }
         }
+        // ИЗМЕНЕНИЕ 3: Карта показывается только вместе с модификатором
+        if (data.map) {
+          document.getElementById('mapName').textContent = data.map;
+          document.getElementById('mapDisplay').style.display = 'block';
+          setTimeout(() => document.getElementById('mapDisplay').classList.add('show'), 10);
+        }
       } else {
         renderWheel();
         document.getElementById('result').style.display = 'none';
         document.getElementById('result').classList.remove('show');
+        document.getElementById('mapDisplay').style.display = 'none';
+        document.getElementById('mapDisplay').classList.remove('show');
       }
     }
   });
@@ -349,30 +355,29 @@ const copyRoundInfoBtn = document.getElementById("copyRoundInfoBtn");
 
 function showScreen(screenId) { document.querySelectorAll(".screen").forEach(s => s.classList.remove("active")); document.getElementById(screenId).classList.add("active"); }
 
+// ИЗМЕНЕНИЕ 2: Кнопки появляются только после выпадения модификатора
 function updateLoadoutsButton() {
+  toLoadoutsBtn.style.display = "none";
+  copyRoundInfoBtn.style.display = "none";
+  
+  if (!lockedModifier) return;
+  
   if (currentMode === "main") {
-    if (lockedModifier && lockedModifier.name === "Рукопашка") {
-      toLoadoutsBtn.style.display = "none";
+    if (lockedModifier.name === "Рукопашка") {
       copyRoundInfoBtn.style.display = "inline-block";
     } else {
       toLoadoutsBtn.style.display = "inline-block";
-      copyRoundInfoBtn.style.display = "none";
     }
   } else if (currentMode === "semifinal") {
-    if (lockedModifier && lockedModifier.name === "Стенка на стенку") {
+    if (lockedModifier.name === "Стенка на стенку") {
       toLoadoutsBtn.style.display = "inline-block";
-      copyRoundInfoBtn.style.display = "none";
     } else {
-      toLoadoutsBtn.style.display = "none";
       copyRoundInfoBtn.style.display = "inline-block";
     }
   } else if (currentMode === "final") {
     if (finalModifierCount <= 2) {
       toLoadoutsBtn.style.display = "inline-block";
-    } else {
-      toLoadoutsBtn.style.display = "none";
     }
-    copyRoundInfoBtn.style.display = "none";
   }
 }
 
@@ -383,6 +388,9 @@ document.querySelectorAll(".mode-btn").forEach(btn => {
     if (btn.dataset.mode) { 
       currentMode = btn.dataset.mode; 
       if (btn.dataset.mode === "final") finalModifierCount = 0;
+      // ИЗМЕНЕНИЕ 2: Сброс lockedModifier при переключении режима
+      lockedModifier = null;
+      lockedMap = null;
       renderWheel(); 
       showScreen("wheelScreen"); 
       spinBtn.textContent = "Крутить"; 
@@ -407,7 +415,10 @@ mode8TeamsCheckbox.addEventListener("change", () => {
   if (currentMode === "main") { 
     removedModifiers.main.clear(); 
     if (mode8TeamsCheckbox.checked) { removedModifiers.main.add("ТДМ"); removedModifiers.main.add("Рукопашка"); }
-    currentModifier = null; renderWheel(); spinBtn.textContent = "Крутить"; spinBtn.disabled = false; 
+    currentModifier = null; 
+    lockedModifier = null; // ИЗМЕНЕНИЕ 2: Сброс lockedModifier
+    lockedMap = null;
+    renderWheel(); spinBtn.textContent = "Крутить"; spinBtn.disabled = false; 
     resultEl.classList.remove("show"); resultEl.style.display = "none";
     mapDisplay.classList.remove("show"); mapDisplay.style.display = "none";
     copyRoundInfoBtn.style.display = "none";
@@ -445,7 +456,7 @@ function renderWheel() {
   const mods = getAvailableModifiers();
   if (mods.length === 0) {
     wheelEl.innerHTML = '<div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;color:var(--muted);"><p style="margin-bottom:15px;">Все модификаторы использованы</p><button class="btn" id="resetBtn" style="margin-top:10px;">Сбросить порядок</button></div>';
-    document.getElementById("resetBtn").addEventListener("click", () => { removedModifiers[currentMode].clear(); currentModifier = null; renderWheel(); spinBtn.textContent = "Крутить"; spinBtn.disabled = false; updateLoadoutsButton(); });
+    document.getElementById("resetBtn").addEventListener("click", () => { removedModifiers[currentMode].clear(); currentModifier = null; lockedModifier = null; lockedMap = null; renderWheel(); spinBtn.textContent = "Крутить"; spinBtn.disabled = false; updateLoadoutsButton(); });
     spinBtn.disabled = true; spinBtn.textContent = "Все использованы"; return;
   }
   spinBtn.disabled = false;
@@ -495,10 +506,10 @@ spinBtn.addEventListener("click", () => {
   wheelEl.classList.add("spinning"); wheelEl.style.transform = `rotate(${finalRotation}deg)`; 
   setTimeout(() => {
     currentModifier = nextMod;
-    lockedModifier = nextMod; // ЗАМОРАЖИВАЕМ
+    lockedModifier = nextMod;
     if (currentMode === "final") finalModifierCount++;
     currentMap = nextMap;
-    lockedMap = nextMap; // ЗАМОРАЖИВАЕМ
+    lockedMap = nextMap;
     usedMaps[currentMode].push(nextMap);
     resultName.textContent = currentModifier.name;
     resultDesc.textContent = currentModifier.description || "";
@@ -518,7 +529,7 @@ spinBtn.addEventListener("click", () => {
 
 toLoadoutsBtn.addEventListener("click", () => { showScreen("loadoutsScreen"); document.querySelectorAll(".mode-btn").forEach(b => b.classList.remove("active")); document.querySelector('.mode-btn[data-screen="loadoutsScreen"]').classList.add("active"); });
 
-// КНОПКА КОПИРОВАНИЯ ИНФО О РАУНДЕ (для Рукопашки)
+// ИЗМЕНЕНИЕ 1: Убрана строка "ВАЖНО: каждый игрок подписан..."
 copyRoundInfoBtn.addEventListener("click", () => {
   if (!lockedModifier) return;
   let copyText = `=== МОДИФИКАТОР: ${lockedModifier.name} ===\n`;
@@ -529,7 +540,7 @@ copyRoundInfoBtn.addEventListener("click", () => {
   if (lockedModifier.name === "Рукопашка") {
     copyText += `рандом лодаутов нет\n\n`;
   }
-  copyText += `прошу перечитать правила модификаторов. ВАЖНО: каждый игрок подписан как его ник в THE FINALS без цифр`;
+  copyText += `прошу перечитать правила модификаторов`;
   
   navigator.clipboard.writeText(copyText.trim()).then(() => {
     copyRoundInfoBtn.textContent = "✓ Скопировано!";
