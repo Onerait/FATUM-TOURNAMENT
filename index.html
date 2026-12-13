@@ -318,7 +318,7 @@ const DATA = {
     { name: "Мета Билд", description: "В этом раунде всем игрокам выпадает ОДИН случайный лодаут" }
   ]},
   final: { modifiers: [
-    { name: "Перемешка 2", description: "В этом раунде один игрок из каждой команды попадает в чужую команду. Он остаётся в своем войс канале и остается врагом для команды, к которой он попадет в этом раунде. Этого игрока выбирает владелец лобби по усмотрению. Напоминание - у всех обязательство на возрождение, повторите их еще раз, они были расписаны в правилах модификаторов." },
+    { name: "Перемешка 2", description: "В этом раунде будет head-2-head, но мы меняем местами между командами одного игрока. Он остаётся в своем войс канале и остается врагом для команды, к которой он попадет в этом раунде. Этого игрока выбирает владелец лобби по усмотрению." },
     { name: "Смена режима", description: "В этом раунде вы играете 3 на 3 в power shift" },
     { name: "Тайный Санта", description: "Пусть участники финального раунда зайдут в голосовой канал ФИНАЛ на дискорд сервере турнира" }
   ]},
@@ -361,10 +361,11 @@ function updateLoadoutsButton() {
   } else if (currentMode === "semifinal") {
     if (lockedModifier && lockedModifier.name === "Стенка на стенку") {
       toLoadoutsBtn.style.display = "inline-block";
+      copyRoundInfoBtn.style.display = "none";
     } else {
       toLoadoutsBtn.style.display = "none";
+      copyRoundInfoBtn.style.display = "inline-block";
     }
-    copyRoundInfoBtn.style.display = "none";
   } else if (currentMode === "final") {
     if (finalModifierCount <= 2) {
       toLoadoutsBtn.style.display = "inline-block";
